@@ -10,6 +10,7 @@ import { supabase } from './lib/supabase';
 import Layout from './components/Layout';
 import AuthPage from './pages/AuthPage';
 import Dashboard from './pages/Dashboard';
+import PayLater from './pages/PayLater';
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -39,27 +40,24 @@ export default function App() {
   if (session === undefined) {
     return (
       <div className="min-h-screen grid place-items-center">
-        <div className="h-10 w-10 rounded-full border-2 border-emerald-400/30 border-t-emerald-400 animate-spin" />
+        <div className="h-10 w-10 rounded-full border-2 border-white/20 border-t-white animate-spin" />
       </div>
     );
   }
+
+  const protectedPage = (page) =>
+    session ? (
+      <Layout user={session.user} onLogout={logout}>{page}</Layout>
+    ) : (
+      <Navigate to="/login" replace />
+    );
 
   return (
     <>
       <Routes>
         <Route path="/login" element={session ? <Navigate to="/" replace /> : <AuthPage toast={toast} />} />
-        <Route
-          path="/"
-          element={
-            session ? (
-              <Layout user={session.user} onLogout={logout}>
-                <Dashboard user={session.user} toast={toast} />
-              </Layout>
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
+        <Route path="/" element={protectedPage(<Dashboard user={session?.user} toast={toast} />)} />
+        <Route path="/paylater" element={protectedPage(<PayLater user={session?.user} toast={toast} />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 

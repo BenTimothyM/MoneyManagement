@@ -7,6 +7,7 @@
 create extension if not exists "pgcrypto";
 
 -- ===================== TABLES =====================
+
 create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text,
@@ -86,7 +87,46 @@ create table public.savings_goals (
   created_at timestamptz default now()
 );
 
+-- PayLater: akun (platform, limit, jatuh tempo)
+create table public.paylater_accounts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  platform text not null,
+  credit_limit numeric(15,2) not null check (credit_limit > 0),
+  due_day int not null check (due_day between 1 and 28),
+  created_at timestamptz default now()
+);
+
+-- PayLater: pembelian (total belanja sebelum dicicil)
+create table public.paylater_purchases (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  account_id uuid not null references public.paylater_accounts(id) on delete cascade,
+  title text not null,
+  amount numeric(15,2) not null check (amount > 0),
+  category text not null,
+  purchase_date date not null default current_date,
+  tenor_months int not null check (tenor_months between 1 and 24),
+  created_at timestamptz default now()
+);
+
+-- PayLater: cicilan per bulan, dibuat otomatis saat pembelian disimpan
+create table public.paylater_installments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  purchase_id uuid not null references public.paylater_purchases(id) on delete cascade,
+  account_id uuid not null references public.paylater_accounts(id) on delete cascade,
+  installment_no int not null check (installment_no >= 1),
+  amount numeric(15,2) not null check (amount > 0),
+  due_date date not null,
+  status text not null default 'unpaid' check (status in ('unpaid','paid')),
+  paid_at timestamptz,
+  wallet_id uuid references public.wallets(id) on delete set null,
+  unique (purchase_id, installment_no)
+);
+
 -- ===================== BALANCE TRIGGERS =====================
+
 create or replace function public.tx_delta(t_type text, t_amount numeric)
 returns numeric language sql immutable as $$
   select case when t_type = 'income' then t_amount else -t_amount end
@@ -129,6 +169,7 @@ after insert or update or delete on public.transfers
 for each row execute function public.apply_transfer_balance();
 
 -- ===================== NEW USER ONBOARDING =====================
+
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -153,6 +194,7 @@ after insert on auth.users
 for each row execute function public.handle_new_user();
 
 -- ===================== ROW LEVEL SECURITY =====================
+
 alter table public.profiles enable row level security;
 alter table public.wallets enable row level security;
 alter table public.transactions enable row level security;
@@ -161,6 +203,9 @@ alter table public.spending_limits enable row level security;
 alter table public.debts enable row level security;
 alter table public.upcoming_expenses enable row level security;
 alter table public.savings_goals enable row level security;
+alter table public.paylater_accounts enable row level security;
+alter table public.paylater_purchases enable row level security;
+alter table public.paylater_installments enable row level security;
 
 create policy "owner_profiles" on public.profiles for all
   using (auth.uid() = id) with check (auth.uid() = id);
@@ -177,4 +222,10 @@ create policy "owner_debts" on public.debts for all
 create policy "owner_upcoming_expenses" on public.upcoming_expenses for all
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "owner_savings_goals" on public.savings_goals for all
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "owner_paylater_accounts" on public.paylater_accounts for all
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "owner_paylater_purchases" on public.paylater_purchases for all
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "owner_paylater_installments" on public.paylater_installments for all
   using (auth.uid() = user_id) with check (auth.uid() = user_id);

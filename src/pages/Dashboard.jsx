@@ -10,6 +10,7 @@ import DebtsSection from '../components/DebtsSection';
 import UpcomingSection from '../components/UpcomingSection';
 import SavingsSection from '../components/SavingsSection';
 import WalletsSection from '../components/WalletsSection';
+import AnalyticsCard from '../components/AnalyticsCard';
 import { supabase } from '../lib/supabase';
 import { formatIDR, formatDate, toISODate, todayISO, CATEGORIES, WALLET_LABEL } from '../utils/formatters';
 
@@ -48,19 +49,22 @@ export default function Dashboard({ user, toast }) {
   const [tx, setTx] = useState(TX_INIT);
   const [tf, setTf] = useState(TF_INIT);
   const [busy, setBusy] = useState(false);
+  const [purchases, setPurchases] = useState([]);
 
   const load = useCallback(async () => {
-    const [w, t, l] = await Promise.all([
+    const [w, t, l, pp] = await Promise.all([
       supabase.from('wallets').select('*').order('created_at'),
       supabase.from('transactions').select('*')
         .order('tx_date', { ascending: false }).order('created_at', { ascending: false }).limit(500),
       supabase.from('spending_limits').select('*'),
+      supabase.from('paylater_purchases').select('*').order('purchase_date', { ascending: false }),
     ]);
-    const err = w.error || t.error || l.error;
+    const err = w.error || t.error || l.error || pp.error;
     if (err) toast.error(err.message);
     const lim = { daily: 0, weekly: 0, monthly: 0, ...Object.fromEntries((l.data ?? []).map((r) => [r.period, Number(r.amount)])) };
     setWallets(w.data ?? []);
     setTxs(t.data ?? []);
+    setPurchases(pp.data ?? []);
     setLimits(lim);
     setLimitDraft(Object.fromEntries(Object.entries(lim).map(([k, v]) => [k, v || ''])));
     setLoading(false);
@@ -70,11 +74,17 @@ export default function Dashboard({ user, toast }) {
 
   const fmt = (v) => formatIDR(v, { hidden });
   const totalBalance = sumAmount(wallets.map((w) => ({ amount: w.balance })));
+  
+  // Expenses = wallet transactions + PayLater purchases (a purchase counts as spending when it is made)
+  const allTx = useMemo(() => [
+    ...txs,
+    ...purchases.map((p) => ({ id: p.id, type: 'expense', amount: p.amount, category: p.category, tx_date: p.purchase_date, title: p.title })),
+  ], [txs, purchases]);
 
   const filtered = useMemo(() => {
     const from = toISODate(startOf(range));
-    return txs.filter((t) => t.tx_date >= from);
-  }, [txs, range]);
+    return allTx.filter((t) => t.tx_date >= from);
+  }, [allTx, range]);
 
   const income = sumAmount(filtered.filter((t) => t.type === 'income'));
   const expense = sumAmount(filtered.filter((t) => t.type === 'expense'));
@@ -89,7 +99,7 @@ export default function Dashboard({ user, toast }) {
 
   const spentFor = (period) => {
     const from = toISODate(startOf(PERIOD_RANGE[period]));
-    return sumAmount(txs.filter((t) => t.type === 'expense' && t.tx_date >= from));
+    return sumAmount(allTx.filter((t) => t.type === 'expense' && t.tx_date >= from));
   };
 
   const addTx = async (e) => {
@@ -188,35 +198,14 @@ export default function Dashboard({ user, toast }) {
 
       {/* Analytics + limits */}
       <section className="grid md:grid-cols-2 gap-4">
-        <div className="glass p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h2 className="font-semibold">Analitik Pengeluaran</h2>
-            <select className="field w-auto text-sm py-1.5" value={range} onChange={(e) => setRange(e.target.value)}>
-              {RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-          </div>
-          <div className="grid grid-cols-2 gap-3 text-sm mb-4">
-            <div><p className="text-zinc-400">Pemasukan</p><p className="mono text-emerald-300">+ {fmt(income)}</p></div>
-            <div><p className="text-zinc-400">Pengeluaran</p><p className="mono text-rose-300">- {fmt(expense)}</p></div>
-          </div>
-          {byCategory.length === 0 ? (
-            <p className="text-sm text-zinc-500 py-10 text-center">Belum ada pengeluaran pada periode ini.</p>
-          ) : (
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={byCategory} dataKey="value" nameKey="name" innerRadius={55} outerRadius={85} paddingAngle={2} stroke="none">
-                    {byCategory.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip
-                    formatter={(v, n) => [`${fmt(v)} (${expense ? ((v / expense) * 100).toFixed(1) : 0}%)`, n]}
-                    contentStyle={{ background: '#18181b', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12 }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
+        <AnalyticsCard
+          range={range}
+          setRange={setRange}
+          income={income}
+          expense={expense}
+          byCategory={byCategory}
+          fmt={fmt}
+        />
 
         <form onSubmit={saveLimits} className="glass p-6 space-y-5">
           <h2 className="font-semibold">Batas Pengeluaran</h2>

@@ -55,6 +55,9 @@ body {
 }
 .field:focus { border-color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.07); }
 .field option { background: #111111; }
+.field.field-icon {
+  padding-left: 2.4rem;
+}
 
 .btn-primary {
   background: rgba(255, 255, 255, 0.92);

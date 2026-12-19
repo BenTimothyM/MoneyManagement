@@ -4,17 +4,25 @@
  * Portfolio: https://nneb.is-a.dev/
  */
 import { useEffect, useState } from 'react';
-import { Wallet, LogOut, Home, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { Wallet, LogOut, Home, CreditCard, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 const STORAGE_KEY = 'sidebar-collapsed';
+const NAV = [
+  { to: '/', label: 'Dashboard', icon: Home },
+  { to: '/paylater', label: 'PayLater', icon: CreditCard },
+];
 
 export default function Layout({ user, onLogout, children }) {
   const name = user.user_metadata?.full_name || user.email;
+  const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(STORAGE_KEY) === '1');
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0');
   }, [collapsed]);
+
+  const isActive = (to) => pathname === to;
 
   return (
     <div className="min-h-screen flex">
@@ -41,6 +49,23 @@ export default function Layout({ user, onLogout, children }) {
           </button>
         </div>
 
+        <nav className="space-y-1">
+          {NAV.map(({ to, label, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              title={label}
+              aria-label={label}
+              className={`btn-ghost w-full gap-2 text-sm ${collapsed ? '' : 'justify-start px-3'} ${
+                isActive(to) ? 'bg-white/10 text-white' : ''
+              }`}
+            >
+              <Icon size={16} />
+              {!collapsed && label}
+            </Link>
+          ))}
+        </nav>
+
         <div className="mt-auto space-y-3">
           {!collapsed && (
             <>
@@ -65,17 +90,19 @@ export default function Layout({ user, onLogout, children }) {
           {children}
           <footer className="mt-12 text-center text-xs text-zinc-500">
             Dibuat oleh <span className="text-zinc-300">Ben Timothy</span> ·{' '}
-            <a href="https://github.com/BenTimothyM" target="_blank" rel="noreferrer" className="hover:text-emerald-300 transition duration-200">GitHub</a>{' '}·{' '}
-            <a href="https://nneb.is-a.dev/" target="_blank" rel="noreferrer" className="hover:text-emerald-300 transition duration-200">Portfolio</a>
+            <a href="https://github.com/BenTimothyM" target="_blank" rel="noreferrer" className="hover:text-white transition duration-200">GitHub</a>{' '}·{' '}
+            <a href="https://nneb.is-a.dev/" target="_blank" rel="noreferrer" className="hover:text-white transition duration-200">Portfolio</a>
           </footer>
         </div>
       </main>
 
       {/* Mobile bottom navigation */}
       <nav className="md:hidden fixed bottom-3 inset-x-3 glass flex justify-around p-2 z-40">
-        <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="btn-ghost w-auto px-4 gap-2 text-sm">
-          <Home size={16} /> Beranda
-        </button>
+        {NAV.map(({ to, label, icon: Icon }) => (
+          <Link key={to} to={to} className={`btn-ghost w-auto px-4 gap-2 text-sm ${isActive(to) ? 'bg-white/10 text-white' : ''}`}>
+            <Icon size={16} /> {label}
+          </Link>
+        ))}
         <button onClick={onLogout} className="btn-ghost w-auto px-4 gap-2 text-sm">
           <LogOut size={16} /> Keluar
         </button>
